@@ -57,6 +57,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from sanitizer import PrivacySanitizer
 from commerce import CommerceEngine
+from prompt_security import PromptSecurityValidator, sanitize_for_json_output
 
 # Try to import Visa payments (optional, requires Visa credentials)
 try:
@@ -97,6 +98,7 @@ from matcher import WorkflowMatcher
 matcher = WorkflowMatcher(elastic_client=elastic_client)
 sanitizer = PrivacySanitizer()
 commerce = CommerceEngine()
+prompt_security = PromptSecurityValidator(strict_mode=False)  # Log issues but don't fail
 
 # Load workflows from disk (always, for fallback + listing)
 WORKFLOWS_PATH = os.path.join(os.path.dirname(__file__), "workflows.json")
@@ -155,6 +157,14 @@ CORS(app)
 # Register Visa payments blueprint if enabled
 if visa_enabled:
     app.register_blueprint(visa_bp)
+
+# Register Auto-Workflow blueprint
+try:
+    from auto_workflow_api import auto_workflow_bp
+    app.register_blueprint(auto_workflow_bp)
+    print("[api] Auto-Workflow API registered")
+except Exception as e:
+    print(f"[api] Auto-Workflow API registration failed ({e})")
 
 
 # ===== HEALTH =====
@@ -390,7 +400,24 @@ def agent_chat():
         if not message:
             return jsonify({"error": "Missing message"}), 400
 
-        result = agent_instance.chat(message)
+        # Security: Validate and log message for prompt injection attempts
+        is_valid, sanitized_msg, detections = prompt_security.validate_input(
+            message,
+            field_name="message",
+            allow_newlines=True,
+        )
+
+        if detections:
+            print(f"[SECURITY] Detected {len(detections)} potential injection(s) in agent message:")
+            for detection in detections:
+                print(f"  - {detection}")
+
+        # Use sanitized message (or fallback to original if validation failed but not strict)
+        message_to_use = sanitized_msg if sanitized_msg else message
+
+        result = agent_instance.chat(message_to_use)
+        # Sanitize result before returning
+        result = sanitize_for_json_output(result)
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -509,8 +536,34 @@ def estimate_price_and_search():
         context = data.get("context", None)
         top_k = data.get("top_k", 5)
 
+        # Security: Validate query
+        is_valid, sanitized_query, detections = prompt_security.validate_input(
+            query,
+            field_name="query",
+            allow_newlines=False,
+        )
+
+        if detections:
+            print(f"[SECURITY] Detected {len(detections)} potential injection(s) in estimate query:")
+            for detection in detections:
+                print(f"  - {detection}")
+
+        query_to_use = sanitized_query if sanitized_query else query
+
+        # Security: Validate context dict
+        if context:
+            is_valid, sanitized_context, detections = prompt_security.validate_context_dict(
+                context,
+                max_depth=2,
+            )
+            if detections:
+                print(f"[SECURITY] Detected {len(detections)} potential injection(s) in context:")
+                for detection in detections:
+                    print(f"  - {detection}")
+            context = sanitized_context if sanitized_context else context
+
         response = orchestrator.estimate_price_and_search(
-            raw_query=query, raw_context=context, top_k=top_k
+            raw_query=query_to_use, raw_context=context, top_k=top_k
         )
         return jsonify(response)
 

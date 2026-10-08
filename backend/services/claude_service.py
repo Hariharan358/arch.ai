@@ -5,6 +5,7 @@ Handles query decomposition, reasoning, and other LLM tasks.
 
 import anthropic
 from typing import List, Dict, Any, Optional
+from prompt_security import PromptSecurityValidator
 
 
 class ClaudeService:
@@ -27,6 +28,7 @@ class ClaudeService:
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
         self.max_tokens = max_tokens
+        self.security_validator = PromptSecurityValidator(strict_mode=True)
 
         print(f"Initialized ClaudeService with model: {model}")
 
@@ -86,6 +88,30 @@ class ClaudeService:
                 - weight: Importance weight (0-1)
                 - rationale: Why this subtask is needed
         """
+        # Validate and sanitize task description
+        is_valid, sanitized_task, detections = self.security_validator.validate_input(
+            task_description,
+            field_name="task_description",
+            allow_newlines=False,
+        )
+
+        if not is_valid:
+            print(f"⚠ Security validation failed for task description")
+            print(f"  Detections: {detections}")
+            raise ValueError(
+                f"Task description contains potential security risks: {detections[0]}"
+            )
+
+        # Validate context dict if provided
+        if context:
+            is_valid, sanitized_context, detections = self.security_validator.validate_context_dict(
+                context,
+                max_depth=2,
+            )
+            if not is_valid and self.security_validator.strict_mode:
+                print(f"⚠ Security validation failed for context")
+                print(f"  Detections: {detections}")
+
         system_prompt = f"""You are a task decomposition expert for an AI agent workflow marketplace.
 
 Your job is to break down user tasks into {min_subtasks}-{max_subtasks} searchable subtasks that can be used to find relevant workflow templates.
@@ -109,13 +135,21 @@ Output ONLY valid JSON in this exact format (no markdown, no extra text):
   ]
 }}"""
 
-        context_str = ""
-        if context:
-            context_str = f"\n\nContext:\n{context}"
-
-        prompt = f"""Task to decompose: "{task_description}"{context_str}
+        # Use safe prompt building instead of f-string interpolation
+        prompt_template = """Task to decompose: {task_description}{context_str}
 
 Decompose this into {min_subtasks}-{max_subtasks} searchable subtasks. Output JSON only."""
+
+        context_str = ""
+        if context:
+            context_str = f"\n\nContext:\n{sanitized_context}"
+
+        prompt = prompt_template.format(
+            task_description=sanitized_task,
+            context_str=context_str,
+            min_subtasks=min_subtasks,
+            max_subtasks=max_subtasks,
+        )
 
         try:
             response = self.generate(
@@ -167,6 +201,18 @@ Decompose this into {min_subtasks}-{max_subtasks} searchable subtasks. Output JS
         Returns:
             Quality score (0-1, where 1 = perfect match)
         """
+        # Validate and sanitize task description
+        is_valid, sanitized_task, detections = self.security_validator.validate_input(
+            task_description,
+            field_name="task_description",
+            allow_newlines=False,
+        )
+
+        if not is_valid:
+            print(f"⚠ Security validation failed for task description in scoring")
+            # Return fallback score rather than fail
+            return 0.5
+
         system_prompt = """You are a workflow quality scorer for an AI agent marketplace.
 
 Your job is to evaluate how well a workflow template matches a user's task.
@@ -184,19 +230,25 @@ Output ONLY a JSON object with:
 }"""
 
         workflow_summary = f"""
-Title: {workflow.title}
-Task Type: {workflow.task_type}
-Description: {workflow.description}
-Tags: {', '.join(workflow.tags)}
-Requirements: {workflow.requirements}
+Title: {workflow.get('title', 'Unknown')}
+Task Type: {workflow.get('task_type', 'Unknown')}
+Description: {workflow.get('description', '')}
+Tags: {', '.join(workflow.get('tags', []))}
+Requirements: {workflow.get('requirements', '')}
 """
 
-        prompt = f"""Task: "{task_description}"
+        # Use safe prompt building
+        prompt_template = """Task: {task_description}
 
 Workflow to evaluate:
 {workflow_summary}
 
 How well does this workflow match the task? Output JSON only."""
+
+        prompt = prompt_template.format(
+            task_description=sanitized_task,
+            workflow_summary=workflow_summary,
+        )
 
         try:
             response = self.generate(
@@ -224,7 +276,7 @@ How well does this workflow match the task? Output JSON only."""
         except Exception as e:
             print(f"Error scoring plan: {e}")
             # Fallback: use workflow rating as proxy
-            return workflow.rating / 5.0 if workflow.rating else 0.0
+            return workflow.get('rating', 0.0) / 5.0 if workflow.get('rating') else 0.0
 
 
 # Example usage
