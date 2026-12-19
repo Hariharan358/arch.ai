@@ -47,9 +47,11 @@ export default function Nav() {
       <div className={styles.navLinks}>
         <Link href="/marketplace">Marketplace</Link>
         <Link href="/sdk">SDK</Link>
+        <Link href="/security">Security</Link>
         <Link href="/docs">Docs</Link>
         <Link href="/dashboard">Dashboard</Link>
         <Link href="/workflow">Visualization</Link>
+        <Link href="/developer/upload">Developer</Link>
 
         <div className={styles.walletWrap} ref={walletRef}>
           <button

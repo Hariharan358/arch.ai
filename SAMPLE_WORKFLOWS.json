@@ -1,0 +1,528 @@
+{
+  "workflows": [
+    {
+      "id": "wf-invoice-processor",
+      "version": "1.0",
+      "name": "Invoice Data Extractor",
+      "description": "Automatically extracts invoice details including vendor name, invoice number, date, line items, and total amount from PDF or image documents using OCR and NLP.",
+      "category": "extraction",
+      "task_type": "data_extraction",
+      "author": "DataFlow Labs",
+      "created_at": "2026-12-18T10:30:00Z",
+      "updated_at": "2026-12-18T10:30:00Z",
+      "metadata": {
+        "version_history": ["1.0"],
+        "avg_tokens": 2500,
+        "avg_execution_time": "3.2s",
+        "success_rate": 0.97,
+        "total_executions": 15420,
+        "supported_formats": ["pdf", "png", "jpg", "jpeg"],
+        "output_format": "json",
+        "accuracy": "97%"
+      },
+      "pricing": {
+        "base_price": 150,
+        "quality_multiplier": 1.5,
+        "final_price": 225,
+        "roi_percentage": 350
+      },
+      "tags": ["invoice", "extraction", "ocr", "document-processing", "accounting", "automation", "finance"],
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "label": "Invoice Document",
+          "description": "Upload invoice PDF or image file",
+          "config": {
+            "file_types": ["pdf", "png", "jpg", "jpeg"],
+            "max_size_mb": 50
+          }
+        },
+        {
+          "id": "ocr_processor",
+          "type": "processor",
+          "label": "OCR Processing",
+          "description": "Convert document to text using Optical Character Recognition",
+          "processor": "ocr_engine",
+          "config": {
+            "model": "tesseract-5.0",
+            "languages": ["en", "es", "fr", "de"],
+            "confidence_threshold": 0.85
+          }
+        },
+        {
+          "id": "text_cleaner",
+          "type": "processor",
+          "label": "Text Cleaning",
+          "description": "Clean and normalize extracted text",
+          "processor": "text_normalizer",
+          "config": {
+            "remove_duplicates": true,
+            "fix_spacing": true,
+            "standardize_formats": true
+          }
+        },
+        {
+          "id": "entity_extractor",
+          "type": "processor",
+          "label": "Entity Extraction",
+          "description": "Extract key entities (vendor, amount, date, etc.)",
+          "processor": "named_entity_recognizer",
+          "config": {
+            "model": "bert-finance-ner",
+            "entities": [
+              "VENDOR_NAME",
+              "INVOICE_NUMBER",
+              "INVOICE_DATE",
+              "DUE_DATE",
+              "LINE_ITEMS",
+              "TOTAL_AMOUNT",
+              "TAX_AMOUNT",
+              "CURRENCY"
+            ],
+            "confidence_threshold": 0.8
+          }
+        },
+        {
+          "id": "validation",
+          "type": "processor",
+          "label": "Data Validation",
+          "description": "Validate extracted data for completeness and accuracy",
+          "processor": "data_validator",
+          "config": {
+            "required_fields": [
+              "vendor_name",
+              "invoice_number",
+              "invoice_date",
+              "total_amount"
+            ],
+            "validation_rules": {
+              "total_amount": "must_be_positive_number",
+              "invoice_date": "must_be_valid_date",
+              "invoice_number": "must_not_be_empty"
+            }
+          }
+        },
+        {
+          "id": "output",
+          "type": "output",
+          "label": "Structured Data",
+          "description": "Output extracted and validated invoice data as JSON",
+          "config": {
+            "format": "json",
+            "schema": {
+              "vendor_name": "string",
+              "vendor_id": "string",
+              "invoice_number": "string",
+              "invoice_date": "date",
+              "due_date": "date",
+              "line_items": [
+                {
+                  "description": "string",
+                  "quantity": "number",
+                  "unit_price": "number",
+                  "total": "number"
+                }
+              ],
+              "subtotal": "number",
+              "tax_amount": "number",
+              "total_amount": "number",
+              "currency": "string",
+              "payment_terms": "string",
+              "confidence_score": "number"
+            }
+          }
+        }
+      ],
+      "edges": [
+        { "from": "input", "to": "ocr_processor" },
+        { "from": "ocr_processor", "to": "text_cleaner" },
+        { "from": "text_cleaner", "to": "entity_extractor" },
+        { "from": "entity_extractor", "to": "validation" },
+        { "from": "validation", "to": "output" }
+      ],
+      "sample_input": {
+        "file_path": "/uploads/invoice_2026_001.pdf",
+        "file_type": "pdf",
+        "language": "en"
+      },
+      "sample_output": {
+        "success": true,
+        "data": {
+          "vendor_name": "Acme Corporation",
+          "vendor_id": "ACME-001",
+          "invoice_number": "INV-2026-00512",
+          "invoice_date": "2026-12-15",
+          "due_date": "2026-12-29",
+          "line_items": [
+            {
+              "description": "Professional Services - Consulting",
+              "quantity": 40,
+              "unit_price": 150,
+              "total": 6000
+            },
+            {
+              "description": "Software License - Annual",
+              "quantity": 1,
+              "unit_price": 2500,
+              "total": 2500
+            }
+          ],
+          "subtotal": 8500,
+          "tax_amount": 850,
+          "total_amount": 9350,
+          "currency": "USD",
+          "payment_terms": "Net 15",
+          "confidence_score": 0.96
+        },
+        "processing_time_ms": 3200,
+        "tokens_used": 2456
+      }
+    },
+    {
+      "id": "wf-sentiment-analyzer",
+      "version": "1.0",
+      "name": "Customer Sentiment Analyzer",
+      "description": "Analyzes customer feedback, reviews, and support tickets to determine sentiment (positive, negative, neutral) and extract key themes and actionable insights.",
+      "category": "classification",
+      "task_type": "sentiment_analysis",
+      "author": "AI Analytics Team",
+      "created_at": "2026-12-18T11:00:00Z",
+      "updated_at": "2026-12-18T11:00:00Z",
+      "metadata": {
+        "version_history": ["1.0"],
+        "avg_tokens": 1500,
+        "avg_execution_time": "1.8s",
+        "success_rate": 0.98,
+        "total_executions": 24680,
+        "supported_languages": ["en", "es", "fr", "de", "ja", "zh"],
+        "output_format": "json",
+        "accuracy": "98.5%"
+      },
+      "pricing": {
+        "base_price": 75,
+        "quality_multiplier": 1.8,
+        "final_price": 135,
+        "roi_percentage": 350
+      },
+      "tags": ["sentiment", "classification", "nlp", "customer-feedback", "analytics", "reviews"],
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "label": "Customer Text",
+          "description": "Input customer feedback, review, or comment",
+          "config": {
+            "max_length": 5000,
+            "supported_formats": ["text", "json"]
+          }
+        },
+        {
+          "id": "text_preprocessor",
+          "type": "processor",
+          "label": "Text Preprocessing",
+          "description": "Clean, normalize, and prepare text for analysis",
+          "processor": "text_preprocessor",
+          "config": {
+            "remove_urls": true,
+            "remove_emails": true,
+            "lowercase": true,
+            "remove_special_chars": false,
+            "expand_contractions": true
+          }
+        },
+        {
+          "id": "sentiment_classifier",
+          "type": "processor",
+          "label": "Sentiment Classification",
+          "description": "Classify sentiment using transformer models",
+          "processor": "sentiment_model",
+          "config": {
+            "model": "distilbert-sentiment-v3",
+            "output_format": "probabilities",
+            "classes": ["positive", "negative", "neutral", "mixed"],
+            "confidence_threshold": 0.7
+          }
+        },
+        {
+          "id": "theme_extractor",
+          "type": "processor",
+          "label": "Theme Extraction",
+          "description": "Extract key themes and topics from text",
+          "processor": "topic_extractor",
+          "config": {
+            "model": "zero-shot-classifier",
+            "topics": [
+              "product_quality",
+              "customer_service",
+              "pricing",
+              "delivery",
+              "user_experience",
+              "features",
+              "bugs",
+              "documentation"
+            ],
+            "top_k": 3
+          }
+        },
+        {
+          "id": "action_extractor",
+          "type": "processor",
+          "label": "Action Extraction",
+          "description": "Extract actionable insights and recommendations",
+          "processor": "action_extractor",
+          "config": {
+            "extract_improvements": true,
+            "extract_complaints": true,
+            "extract_praise": true,
+            "extract_requests": true
+          }
+        },
+        {
+          "id": "output",
+          "type": "output",
+          "label": "Analysis Results",
+          "description": "Output comprehensive sentiment analysis with themes and actions",
+          "config": {
+            "format": "json",
+            "schema": {
+              "text": "string",
+              "sentiment": {
+                "label": "string",
+                "confidence": "number",
+                "scores": {
+                  "positive": "number",
+                  "negative": "number",
+                  "neutral": "number",
+                  "mixed": "number"
+                }
+              },
+              "themes": [
+                {
+                  "theme": "string",
+                  "score": "number"
+                }
+              ],
+              "actions": [
+                {
+                  "type": "string",
+                  "text": "string",
+                  "priority": "string"
+                }
+              ],
+              "summary": "string"
+            }
+          }
+        }
+      ],
+      "edges": [
+        { "from": "input", "to": "text_preprocessor" },
+        { "from": "text_preprocessor", "to": "sentiment_classifier" },
+        { "from": "sentiment_classifier", "to": "theme_extractor" },
+        { "from": "theme_extractor", "to": "action_extractor" },
+        { "from": "action_extractor", "to": "output" }
+      ],
+      "sample_input": {
+        "text": "The product quality is excellent and the customer service team was incredibly helpful! However, the shipping took longer than expected. Overall very happy with my purchase."
+      },
+      "sample_output": {
+        "success": true,
+        "data": {
+          "text": "The product quality is excellent and the customer service team was incredibly helpful! However, the shipping took longer than expected. Overall very happy with my purchase.",
+          "sentiment": {
+            "label": "positive",
+            "confidence": 0.94,
+            "scores": {
+              "positive": 0.94,
+              "negative": 0.03,
+              "neutral": 0.02,
+              "mixed": 0.01
+            }
+          },
+          "themes": [
+            {
+              "theme": "product_quality",
+              "score": 0.98
+            },
+            {
+              "theme": "customer_service",
+              "score": 0.96
+            },
+            {
+              "theme": "delivery",
+              "score": 0.87
+            }
+          ],
+          "actions": [
+            {
+              "type": "praise",
+              "text": "Excellent product quality and customer service",
+              "priority": "high"
+            },
+            {
+              "type": "improvement",
+              "text": "Improve shipping speed/delivery times",
+              "priority": "medium"
+            }
+          ],
+          "summary": "Very positive feedback about product and service, with minor concern about delivery speed."
+        },
+        "processing_time_ms": 1850,
+        "tokens_used": 1456
+      }
+    },
+    {
+      "id": "wf-content-summarizer",
+      "version": "1.0",
+      "name": "Article & Content Summarizer",
+      "description": "Automatically summarizes long-form content (articles, documents, reports) into concise, key-point summaries while preserving important information.",
+      "category": "generation",
+      "task_type": "summarization",
+      "author": "Content Intelligence",
+      "created_at": "2026-12-18T11:30:00Z",
+      "updated_at": "2026-12-18T11:30:00Z",
+      "metadata": {
+        "version_history": ["1.0"],
+        "avg_tokens": 3000,
+        "avg_execution_time": "4.5s",
+        "success_rate": 0.96,
+        "total_executions": 8945,
+        "output_format": "json",
+        "supported_summary_lengths": ["short", "medium", "long"],
+        "accuracy": "96%"
+      },
+      "pricing": {
+        "base_price": 200,
+        "quality_multiplier": 1.6,
+        "final_price": 320,
+        "roi_percentage": 350
+      },
+      "tags": ["summarization", "content", "nlp", "generation", "text-analysis"],
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "label": "Content Input",
+          "description": "Provide article, document, or long-form content to summarize",
+          "config": {
+            "max_length": 20000,
+            "supported_formats": ["text", "markdown", "html"],
+            "min_length": 100
+          }
+        },
+        {
+          "id": "content_parser",
+          "type": "processor",
+          "label": "Content Parsing",
+          "description": "Parse and extract main content, removing boilerplate",
+          "processor": "content_extractor",
+          "config": {
+            "remove_html_tags": true,
+            "remove_navigation": true,
+            "extract_headings": true,
+            "extract_lists": true
+          }
+        },
+        {
+          "id": "sentence_tokenizer",
+          "type": "processor",
+          "label": "Sentence Tokenization",
+          "description": "Break content into sentences for analysis",
+          "processor": "sentence_splitter",
+          "config": {
+            "model": "punkt-tokenizer",
+            "preserve_formatting": true
+          }
+        },
+        {
+          "id": "importance_scorer",
+          "type": "processor",
+          "label": "Importance Scoring",
+          "description": "Score sentences by importance for summary inclusion",
+          "processor": "importance_ranker",
+          "config": {
+            "model": "tfidf-with-semantic",
+            "consider_positions": true,
+            "consider_keywords": true
+          }
+        },
+        {
+          "id": "summary_generator",
+          "type": "processor",
+          "label": "Summary Generation",
+          "description": "Generate coherent summary from important sentences",
+          "processor": "abstract_summarizer",
+          "config": {
+            "model": "bart-large-cnn",
+            "summary_ratio": 0.3,
+            "min_summary_length": 50,
+            "max_summary_length": 500,
+            "ensure_coherence": true
+          }
+        },
+        {
+          "id": "key_points_extractor",
+          "type": "processor",
+          "label": "Key Points Extraction",
+          "description": "Extract bullet-point key takeaways",
+          "processor": "key_points_extractor",
+          "config": {
+            "num_key_points": 5,
+            "max_points": 10
+          }
+        },
+        {
+          "id": "output",
+          "type": "output",
+          "label": "Summary Output",
+          "description": "Output summary and key points",
+          "config": {
+            "format": "json",
+            "schema": {
+              "original_text": "string",
+              "word_count": "number",
+              "summary": "string",
+              "summary_word_count": "number",
+              "compression_ratio": "number",
+              "key_points": ["string"],
+              "entities": ["string"],
+              "topics": ["string"]
+            }
+          }
+        }
+      ],
+      "edges": [
+        { "from": "input", "to": "content_parser" },
+        { "from": "content_parser", "to": "sentence_tokenizer" },
+        { "from": "sentence_tokenizer", "to": "importance_scorer" },
+        { "from": "importance_scorer", "to": "summary_generator" },
+        { "from": "summary_generator", "to": "key_points_extractor" },
+        { "from": "key_points_extractor", "to": "output" }
+      ],
+      "sample_input": {
+        "content": "Machine learning is a subset of artificial intelligence that enables systems to learn and improve from experience without explicit programming. Over the past decade, machine learning has revolutionized multiple industries from healthcare to finance. In healthcare, ML algorithms can detect diseases at early stages by analyzing medical images and patient data. In finance, they help in fraud detection, risk assessment, and algorithmic trading. The main types of machine learning include supervised learning where models learn from labeled data, unsupervised learning where models find patterns in unlabeled data, and reinforcement learning where models learn through interaction with an environment. Despite its many applications, machine learning still faces challenges including data quality issues, interpretability concerns, and ethical considerations around bias and privacy. As the field continues to evolve, addressing these challenges will be crucial for responsible AI development."
+      },
+      "sample_output": {
+        "success": true,
+        "data": {
+          "original_text": "Machine learning is a subset of artificial intelligence... [truncated]",
+          "word_count": 196,
+          "summary": "Machine learning, a subset of AI, has revolutionized industries like healthcare and finance by enabling systems to learn from experience. It encompasses supervised, unsupervised, and reinforcement learning. While offering significant applications from disease detection to fraud prevention, it faces challenges in data quality, interpretability, and ethical considerations. Responsible development addressing these challenges is essential for the field's future.",
+          "summary_word_count": 54,
+          "compression_ratio": 0.27,
+          "key_points": [
+            "Machine learning is revolutionizing healthcare and finance industries",
+            "Three main types: supervised, unsupervised, and reinforcement learning",
+            "Applications include disease detection, fraud detection, and algorithmic trading",
+            "Key challenges: data quality, interpretability, and ethical bias concerns",
+            "Addressing challenges is crucial for responsible AI development"
+          ],
+          "entities": ["Machine Learning", "Artificial Intelligence", "Healthcare", "Finance", "AI"],
+          "topics": ["machine-learning", "ai", "technology", "ethics", "applications"]
+        },
+        "processing_time_ms": 4500,
+        "tokens_used": 2800
+      }
+    }
+  ]
+}

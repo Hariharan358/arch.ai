@@ -14,10 +14,18 @@ load_dotenv()
 class Config:
     """Configuration class for all service settings."""
 
+    # LLM Provider Selection (anthropic or gemini)
+    LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini").lower()
+
     # Anthropic Claude Settings
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
     CLAUDE_MODEL: str = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
     CLAUDE_MAX_TOKENS: int = int(os.getenv("CLAUDE_MAX_TOKENS", "4096"))
+
+    # Google Gemini Settings
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    GEMINI_MAX_TOKENS: int = int(os.getenv("GEMINI_MAX_TOKENS", "4096"))
 
     # Jina AI Settings
     JINA_API_KEY: str = os.getenv("JINA_API_KEY", "")
@@ -57,8 +65,15 @@ class Config:
         """Validate that required configuration is present."""
         errors = []
 
-        if not cls.ANTHROPIC_API_KEY:
-            errors.append("ANTHROPIC_API_KEY is not set")
+        # Validate LLM provider configuration
+        if cls.LLM_PROVIDER == "anthropic":
+            if not cls.ANTHROPIC_API_KEY:
+                errors.append("ANTHROPIC_API_KEY is not set (required for LLM_PROVIDER=anthropic)")
+        elif cls.LLM_PROVIDER == "gemini":
+            if not cls.GEMINI_API_KEY:
+                errors.append("GEMINI_API_KEY is not set (required for LLM_PROVIDER=gemini)")
+        else:
+            errors.append(f"Invalid LLM_PROVIDER: {cls.LLM_PROVIDER}. Use 'anthropic' or 'gemini'")
 
         if not cls.JINA_API_KEY:
             errors.append("JINA_API_KEY is not set")
@@ -81,24 +96,41 @@ class Config:
 
 
 # Singleton instances (lazy loaded)
-_claude_service: Optional['ClaudeService'] = None
+_llm_service: Optional[object] = None
 _embedding_service: Optional['EmbeddingService'] = None
 _elasticsearch_service: Optional['ElasticsearchService'] = None
 
 
+def get_llm_service():
+    """Get singleton instance of LLM service (Anthropic Claude or Google Gemini)."""
+    global _llm_service
+
+    if _llm_service is None:
+        if Config.LLM_PROVIDER == "gemini":
+            from services.gemini_service import GeminiService
+            _llm_service = GeminiService(
+                api_key=Config.GEMINI_API_KEY,
+                model=Config.GEMINI_MODEL,
+                max_tokens=Config.GEMINI_MAX_TOKENS
+            )
+            print(f"Using Gemini LLM provider: {Config.GEMINI_MODEL}")
+        else:  # Default to Anthropic
+            from services.claude_service import ClaudeService
+            _llm_service = ClaudeService(
+                api_key=Config.ANTHROPIC_API_KEY,
+                model=Config.CLAUDE_MODEL,
+                max_tokens=Config.CLAUDE_MAX_TOKENS
+            )
+            print(f"Using Anthropic LLM provider: {Config.CLAUDE_MODEL}")
+
+    return _llm_service
+
+
 def get_claude_service():
-    """Get singleton instance of ClaudeService."""
-    global _claude_service
-
-    if _claude_service is None:
-        from services.claude_service import ClaudeService
-        _claude_service = ClaudeService(
-            api_key=Config.ANTHROPIC_API_KEY,
-            model=Config.CLAUDE_MODEL,
-            max_tokens=Config.CLAUDE_MAX_TOKENS
-        )
-
-    return _claude_service
+    """Get singleton instance of ClaudeService (deprecated - use get_llm_service instead)."""
+    if Config.LLM_PROVIDER == "gemini":
+        print("Warning: get_claude_service() called but LLM_PROVIDER is set to 'gemini'. Consider using get_llm_service() instead.")
+    return get_llm_service()
 
 
 def get_embedding_service():
@@ -151,16 +183,16 @@ def initialize_services():
         raise ValueError("Configuration validation failed. Check .env file.")
 
     # Initialize services
-    claude_service = get_claude_service()
+    llm_service = get_llm_service()
     embedding_service = get_embedding_service()
     es_service = get_elasticsearch_service()
 
-    print("✓ Claude service initialized")
+    print(f"✓ LLM service initialized ({Config.LLM_PROVIDER})")
     print("✓ Embedding service initialized")
     print("✓ Elasticsearch service initialized")
 
     return {
-        "claude_service": claude_service,
+        "llm_service": llm_service,
         "embedding_service": embedding_service,
         "elasticsearch_service": es_service
     }
@@ -170,7 +202,11 @@ if __name__ == "__main__":
     # Test configuration
     Config.validate()
     print("\nConfiguration:")
-    print(f"  Claude Model: {Config.CLAUDE_MODEL}")
+    print(f"  LLM Provider: {Config.LLM_PROVIDER}")
+    if Config.LLM_PROVIDER == "gemini":
+        print(f"  Gemini Model: {Config.GEMINI_MODEL}")
+    else:
+        print(f"  Claude Model: {Config.CLAUDE_MODEL}")
     print(f"  Jina Model: {Config.JINA_MODEL}")
     print(f"  Jina Embedding Dim: {Config.JINA_EMBEDDING_DIM}")
 
